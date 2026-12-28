@@ -1,26 +1,10 @@
 <template>
   <div class="app-container">
-    <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" label-width="68px">
+    <el-form :model="queryParams" ref="queryRef" :inline="true" label-width="68px">
       <el-form-item label="等级名称" prop="name">
         <el-input
           v-model="queryParams.name"
           placeholder="请输入等级名称"
-          clearable
-          @keyup.enter="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="护理计划ID" prop="planId">
-        <el-input
-          v-model="queryParams.planId"
-          placeholder="请输入护理计划ID"
-          clearable
-          @keyup.enter="handleQuery"
-        />
-      </el-form-item>
-      <el-form-item label="护理费用" prop="fee">
-        <el-input
-          v-model="queryParams.fee"
-          placeholder="请输入护理费用"
           clearable
           @keyup.enter="handleQuery"
         />
@@ -34,14 +18,6 @@
             :value="dict.value"
           />
         </el-select>
-      </el-form-item>
-      <el-form-item label="等级说明" prop="description">
-        <el-input
-          v-model="queryParams.description"
-          placeholder="请输入等级说明"
-          clearable
-          @keyup.enter="handleQuery"
-        />
       </el-form-item>
       <el-form-item>
         <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
@@ -57,63 +33,42 @@
           icon="Plus"
           @click="handleAdd"
           v-hasPermi="['nursing:level:add']"
-        >新增</el-button>
+        >新增护理等级</el-button>
       </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="success"
-          plain
-          icon="Edit"
-          :disabled="single"
-          @click="handleUpdate"
-          v-hasPermi="['nursing:level:edit']"
-        >修改</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="danger"
-          plain
-          icon="Delete"
-          :disabled="multiple"
-          @click="handleDelete"
-          v-hasPermi="['nursing:level:remove']"
-        >删除</el-button>
-      </el-col>
-      <el-col :span="1.5">
-        <el-button
-          type="warning"
-          plain
-          icon="Download"
-          @click="handleExport"
-          v-hasPermi="['nursing:level:export']"
-        >导出</el-button>
-      </el-col>
-      <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
     </el-row>
 
-    <el-table v-loading="loading" :data="levelList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" align="center" />
-      <el-table-column label="主键ID" align="center" prop="id" />
-      <el-table-column label="等级名称" align="center" prop="name" />
-      <el-table-column label="护理计划ID" align="center" prop="planId" />
-      <el-table-column label="护理费用" align="center" prop="fee" />
-      <el-table-column label="状态" align="center" prop="status">
+    <el-table v-loading="loading" :data="levelList">
+      <el-table-column type="index" label="序号" width="60" align="center" />
+      <el-table-column label="护理等级名称" align="center" prop="name" />
+      <el-table-column label="执行护理计划" align="center" prop="nursingPlanName" />
+      <el-table-column label="护理费用（元/月）" align="center" prop="fee">
         <template #default="scope">
-          <dict-tag :options="ysab_status" :value="scope.row.status"/>
+          {{ Number(scope.row.fee).toFixed(2) }}
         </template>
       </el-table-column>
-      <el-table-column label="等级说明" align="center" prop="description" />
-      <el-table-column label="备注" align="center" prop="remark" />
+      <el-table-column label="状态" align="center" prop="status">
+        <template #default="scope">
+          <dict-tag :options="ysab_status" :value="scope.row.status" />
+        </template>
+      </el-table-column>
+      <el-table-column label="等级说明" align="center" prop="description" show-overflow-tooltip />
+      <el-table-column label="创建时间" align="center" prop="createTime" width="180" />
       <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
         <template #default="scope">
-          <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['nursing:level:edit']">修改</el-button>
-          <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['nursing:level:remove']">删除</el-button>
+          <el-button link type="primary" @click="handleUpdate(scope.row)" v-hasPermi="['nursing:level:edit']">修改</el-button>
+          <el-button link type="danger" @click="handleDelete(scope.row)" v-hasPermi="['nursing:level:remove']">删除</el-button>
+          <el-button
+            link
+            :type="scope.row.status === 1 ? 'warning' : 'success'"
+            @click="handleStatusChange(scope.row)"
+            v-hasPermi="['nursing:level:edit']"
+          >{{ scope.row.status === 1 ? '禁用' : '启用' }}</el-button>
         </template>
       </el-table-column>
     </el-table>
-    
+
     <pagination
-      v-show="total>0"
+      v-show="total > 0"
       :total="total"
       v-model:page="queryParams.pageNum"
       v-model:limit="queryParams.pageSize"
@@ -121,32 +76,51 @@
     />
 
     <!-- 添加或修改护理等级对话框 -->
-    <el-dialog :title="title" v-model="open" width="500px" append-to-body>
-      <el-form ref="levelRef" :model="form" :rules="rules" label-width="80px">
+    <el-dialog :title="title" v-model="open" width="600px" append-to-body>
+      <el-form ref="levelRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="等级名称" prop="name">
-          <el-input v-model="form.name" placeholder="请输入等级名称" />
+          <el-input
+            v-model="form.name"
+            placeholder="请输入等级名称"
+            maxlength="10"
+            show-word-limit
+          />
         </el-form-item>
-        <el-form-item label="护理计划ID" prop="planId">
-          <el-input v-model="form.planId" placeholder="请输入护理计划ID" />
-        </el-form-item>
-        <el-form-item label="护理费用" prop="fee">
-          <el-input v-model="form.fee" placeholder="请输入护理费用" />
-        </el-form-item>
-        <el-form-item label="状态" prop="status">
-          <el-select v-model="form.status" placeholder="请选择状态">
+        <el-form-item label="护理计划" prop="planId">
+          <el-select v-model="form.planId" placeholder="请设置" style="width: 100%">
             <el-option
-              v-for="dict in ysab_status"
-              :key="dict.value"
-              :label="dict.label"
-              :value="parseInt(dict.value)"
-            ></el-option>
+              v-for="item in planOptions"
+              :key="item.id"
+              :label="item.planName"
+              :value="item.id"
+            />
           </el-select>
         </el-form-item>
-        <el-form-item label="等级说明" prop="description">
-          <el-input v-model="form.description" placeholder="请输入等级说明" />
+        <el-form-item label="护理费用" prop="fee">
+          <el-input-number
+            v-model="form.fee"
+            :min="0"
+            :precision="2"
+            :step="1"
+            controls-position="right"
+            placeholder="请输入护理费用"
+          />
         </el-form-item>
-        <el-form-item label="备注" prop="remark">
-          <el-input v-model="form.remark" placeholder="请输入备注" />
+        <el-form-item label="状态" prop="status">
+          <el-radio-group v-model="form.status">
+            <el-radio :value="1">启用</el-radio>
+            <el-radio :value="0">禁用</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="等级说明" prop="description">
+          <el-input
+            v-model="form.description"
+            type="textarea"
+            :rows="4"
+            placeholder="请输入等级说明"
+            maxlength="50"
+            show-word-limit
+          />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -161,17 +135,15 @@
 
 <script setup name="Level">
 import { listLevel, getLevel, delLevel, addLevel, updateLevel } from "@/api/nursing/level"
+import { listPlan } from "@/api/nursing/plan"
 
 const { proxy } = getCurrentInstance()
 const { ysab_status } = proxy.useDict('ysab_status')
 
 const levelList = ref([])
+const planOptions = ref([])
 const open = ref(false)
 const loading = ref(true)
-const showSearch = ref(true)
-const ids = ref([])
-const single = ref(true)
-const multiple = ref(true)
 const total = ref(0)
 const title = ref("")
 
@@ -181,17 +153,15 @@ const data = reactive({
     pageNum: 1,
     pageSize: 10,
     name: null,
-    planId: null,
-    fee: null,
     status: null,
-    description: null,
   },
   rules: {
     name: [
-      { required: true, message: "等级名称不能为空", trigger: "blur" }
+      { required: true, message: "等级名称不能为空", trigger: "blur" },
+      { max: 10, message: "等级名称不能超过10个字符", trigger: "blur" }
     ],
     planId: [
-      { required: true, message: "护理计划ID不能为空", trigger: "blur" }
+      { required: true, message: "护理计划不能为空", trigger: "change" }
     ],
     fee: [
       { required: true, message: "护理费用不能为空", trigger: "blur" }
@@ -199,8 +169,8 @@ const data = reactive({
     status: [
       { required: true, message: "状态不能为空", trigger: "change" }
     ],
-    createTime: [
-      { required: true, message: "创建时间不能为空", trigger: "blur" }
+    description: [
+      { required: true, message: "等级说明不能为空", trigger: "blur" }
     ],
   }
 })
@@ -217,6 +187,13 @@ function getList() {
   })
 }
 
+/** 查询护理计划下拉数据 */
+function getPlanOptions() {
+  listPlan({ pageNum: 1, pageSize: 1000 }).then(response => {
+    planOptions.value = response.rows || []
+  })
+}
+
 // 取消按钮
 function cancel() {
   open.value = false
@@ -230,13 +207,8 @@ function reset() {
     name: null,
     planId: null,
     fee: null,
-    status: null,
+    status: 1,
     description: null,
-    createTime: null,
-    createBy: null,
-    updateBy: null,
-    remark: null,
-    updateTime: null
   }
   proxy.resetForm("levelRef")
 }
@@ -253,25 +225,17 @@ function resetQuery() {
   handleQuery()
 }
 
-// 多选框选中数据
-function handleSelectionChange(selection) {
-  ids.value = selection.map(item => item.id)
-  single.value = selection.length != 1
-  multiple.value = !selection.length
-}
-
 /** 新增按钮操作 */
 function handleAdd() {
   reset()
   open.value = true
-  title.value = "添加护理等级"
+  title.value = "新增护理等级"
 }
 
 /** 修改按钮操作 */
 function handleUpdate(row) {
   reset()
-  const _id = row.id || ids.value
-  getLevel(_id).then(response => {
+  getLevel(row.id).then(response => {
     form.value = response.data
     open.value = true
     title.value = "修改护理等级"
@@ -301,21 +265,26 @@ function submitForm() {
 
 /** 删除按钮操作 */
 function handleDelete(row) {
-  const _ids = row.id || ids.value
-  proxy.$modal.confirm('是否确认删除护理等级编号为"' + _ids + '"的数据项？').then(function() {
-    return delLevel(_ids)
+  proxy.$modal.confirm('是否确认删除护理等级"' + row.name + '"？').then(function() {
+    return delLevel(row.id)
   }).then(() => {
     getList()
     proxy.$modal.msgSuccess("删除成功")
   }).catch(() => {})
 }
 
-/** 导出按钮操作 */
-function handleExport() {
-  proxy.download('nursing/level/export', {
-    ...queryParams.value
-  }, `level_${new Date().getTime()}.xlsx`)
+/** 启用/禁用操作 */
+function handleStatusChange(row) {
+  const text = row.status === 1 ? "禁用" : "启用"
+  const status = row.status === 1 ? 0 : 1
+  proxy.$modal.confirm('是否确认' + text + '护理等级"' + row.name + '"？').then(function() {
+    return updateLevel({ id: row.id, status: status })
+  }).then(() => {
+    getList()
+    proxy.$modal.msgSuccess(text + "成功")
+  }).catch(() => {})
 }
 
+getPlanOptions()
 getList()
 </script>
